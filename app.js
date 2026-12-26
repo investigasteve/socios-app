@@ -1,6 +1,7 @@
 /* Cofradía – Mitglieder (Handy-App). Daten bleiben im Handy; Abgleich mit dem Notebook über eine JSON-Datei (Google Drive). */
 'use strict';
 const ES = {
+  'Neu, noch nicht gedruckt': 'Nuevos, sin imprimir', 'Als gedruckt markieren': 'Marcar como impreso', 'Alle neuen als gedruckt markieren': 'Marcar todos los nuevos como impresos', 'gedruckt': 'impreso', 'Druckvermerk zurücknehmen': 'Quitar la marca de impreso', 'Erst am Notebook drucken, dann hier bestätigen.': 'Primero imprima en el portátil y después confirme aquí.', 'Quittungen als gedruckt markieren?': '¿Marcar recibos como impresos?', 'Druckvermerk wirklich zurücknehmen?': '¿Quitar la marca de impreso?',
   'Scannen': 'Escanear', 'bezahlt': 'pagado', 'nicht bezahlt': 'no pagado', 'Automatischer Abgleich mit Google Drive': 'Sincronización automática con Google Drive', 'Verbindungsadresse (einmalig eintragen)': 'Dirección de conexión (introducir una vez)', 'Verbinden': 'Conectar', 'Jetzt abgleichen': 'Sincronizar ahora', 'Verbunden. Letzter Abgleich:': 'Conectado. Última sincronización:', 'Noch nicht verbunden.': 'Aún sin conectar.', 'Verbindung fehlgeschlagen:': 'Conexión fallida:', 'Abgleich läuft …': 'Sincronizando …', 'Beleg fotografieren': 'Fotografiar recibo', 'Kamera läuft – suche Code …': 'Cámara activa – buscando código …', 'Anderer Code gelesen:': 'Otro código leído:', 'Foto wird gelesen …': 'Leyendo foto …', 'Kein Code erkannt. Bitte näher heran, ruhig halten oder die Nummer eintippen.': 'Código no detectado. Acerque la cámara, manténgala quieta o escriba el número.', 'Der Code ist klein: Kamera ca. 10–15 cm vor den Code halten, ruhig und gut beleuchtet.': 'El código es pequeño: sostenga la cámara a unos 10–15 cm del código, quieta y con buena luz.', 'Halte die Kamera auf den kleinen Code unten links auf dem Beleg.': 'Apunte la cámara al pequeño código abajo a la izquierda del recibo.', 'Oder Belegnummer eintippen': 'O escriba el número del recibo', 'Die Kamera ist nicht verfügbar. Bitte die Nummer eintippen.': 'La cámara no está disponible. Escriba el número.',
   'Dieser Beleg ist im Handy nicht bekannt. Bitte im Reiter „Abgleich“ zuerst den neuesten Stand laden.': 'Este recibo no está en el móvil. Cargue primero los datos más recientes en «Sincronizar».', 'Beleg Nr.': 'Recibo n.º', 'Bereits bezahlt am': 'Ya pagado el', 'Als bezahlt eintragen': 'Registrar como pagado', 'Weiter scannen': 'Seguir escaneando', 'Gescannt am': 'Escaneado el', 'Als bezahlt eingetragen.': 'Registrado como pagado.', 'Bitte eine Nummer eingeben.': 'Introduzca un número.',
   'Mitglieder': 'Socios', 'lfd. Nr.': 'N.º', 'Beiträge': 'Cuotas', 'Abgleich': 'Sincronizar', 'Suchen': 'Buscar', 'Jahr': 'Año', 'Alle aktiven': 'Todos los activos', 'Noch nicht bezahlt': 'Sin pagar', 'Bezahlt': 'Pagado', 'Ausgetretene mit': 'Incluir bajas',
@@ -40,6 +41,32 @@ const voll = m => S.ord === 'v' ? nm(m) : ([m.apellido1, m.apellido2].filter(Boo
 const coll = new Intl.Collator('es', { sensitivity: 'base' });
 const sortM = a => a.sort((x, y) => S.ord === 'v' ? (coll.compare(x.nombre, y.nombre) || coll.compare(x.apellido1, y.apellido1) || coll.compare(x.apellido2, y.apellido2)) : (coll.compare(x.apellido1, y.apellido1) || coll.compare(x.apellido2, y.apellido2) || coll.compare(x.nombre, y.nombre)));
 const getB = (u, y) => D.beitraege.find(b => b.uid === u && b.jahr === y);
+/* Druckvermerk: „neu“ ist, wer noch nicht gedruckt ist, nachdem für das Jahr schon einmal der Druck bestätigt wurde. */
+const getD = (u, y) => (D.druck || []).find(d => d.uid === u && d.jahr === y);
+const gedruckt = (u, y) => (getD(u, y) || {}).datum || '';
+const druckJahr = y => (D.druck || []).some(d => d.jahr === y && d.datum);
+const istNeu = (m, y) => druckJahr(y) && imJahr(m, y) && !gedruckt(m.uid, y);
+function setD(u, y, datum) { D.druck = D.druck || []; const d = getD(u, y); if (d) { d.datum = datum; d.geaendert = Date.now(); } else D.druck.push({ uid: u, jahr: y, datum, geaendert: Date.now() }); }
+/* Teilt die sortierte Liste: erst die Gedruckten, dann der Block der Neuen mit Überschrift. */
+function mitNeuBlock(rows, y, karte) {
+  const neu = rows.filter(m => istNeu(m, y)), alt = rows.filter(m => !istNeu(m, y));
+  if (!neu.length) return alt.map(karte).join('');
+  const bereit = neu.filter(m => (getB(m.uid, y) || {}).quittung_nr);
+  return alt.map(karte).join('') + `<div class="sum" style="background:#fff3cd;border-left-color:#b98900;color:#5c4400"><b>${t('Neu, noch nicht gedruckt')} (${neu.length})</b>${bereit.length > 1 ? `<div class="row"><button class="btn s" onclick="drAlle()">${t('Alle neuen als gedruckt markieren')}</button></div>` : ''}</div>` + neu.map(karte).join('');
+}
+function drZeile(m, y) {
+  if (istNeu(m, y)) return (getB(m.uid, y) || {}).quittung_nr ? `<div class="row"><button class="btn s alt" onclick="event.stopPropagation();drSet('${m.uid}')">${t('Als gedruckt markieren')}</button></div>` : `<div class="mu">${t('Erst am Notebook drucken, dann hier bestätigen.')}</div>`;
+  const g = gedruckt(m.uid, y);
+  return g ? `<div class="mu">${t('gedruckt')} ${dmy(g)}</div>` : '';
+}
+function drNeuZeichnen() { const sc = scrollY; S.tab === 'b' ? bl() : list(); scrollTo(0, sc); }
+function drSet(u) { setD(u, S.jahr, heute()); save(); drNeuZeichnen(); }
+function drAlle() {
+  const l = D.mitglieder.filter(m => m.eintritt <= S.jahr && istNeu(m, S.jahr) && (getB(m.uid, S.jahr) || {}).quittung_nr);
+  if (!confirm(l.length + ' ' + t('Quittungen als gedruckt markieren?'))) return;
+  l.forEach(m => setD(m.uid, S.jahr, heute())); save(); drNeuZeichnen();
+}
+function drWeg(u) { if (!confirm(t('Druckvermerk wirklich zurücknehmen?'))) return; setD(u, S.jahr, ''); save(); drNeuZeichnen(); }
 function ensB(u, y) { let b = getB(u, y); if (!b) { b = { uid: u, jahr: y, betrag: +D.einstellungen.beitrag || 15, bezahlt: '', quittung_nr: 0, zahler: '', bemerkung: '', geaendert: Date.now() }; D.beitraege.push(b); } return b; }
 const mByUid = u => D.mitglieder.find(m => m.uid === u);
 
@@ -70,6 +97,11 @@ function merge(r) {
   }
   if (r.einstellungen && r.von === 'notebook') { D.einstellungen = { ...D.einstellungen, ...r.einstellungen }; if (!D.geladen) S.jahr = +D.einstellungen.jahr || S.jahr; }
   if (r.von === 'notebook') D.geladen = Date.now();
+  D.druck = D.druck || [];
+  for (const d of r.druck || []) {
+    if (!have.has(d.uid)) continue; const n = { uid: d.uid, jahr: +d.jahr, datum: String(d.datum || ''), geaendert: +d.geaendert || 0 }, l = getD(n.uid, n.jahr);
+    if (!l) { D.druck.push(n); z.beitraege++; } else if (n.geaendert > l.geaendert) { Object.assign(l, n); z.beitraege++; }
+  }
   save(); return z;
 }
 async function laden(inp) {
@@ -164,7 +196,7 @@ const TABS = [['m', 'Mitglieder'], ['b', 'Beiträge'], ['q', 'Scannen'], ['y', '
 function chrome() {
   $('#nv').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" onclick="go('${k}')">${t(n)}</button>`).join('');
   $('#lg').innerHTML = `<button class="${LANG === 'de' ? 'on' : ''}" onclick="sprache('de')">DE</button> <button class="${LANG === 'es' ? 'on' : ''}" onclick="sprache('es')">ES</button>`;
-  $('#hs').textContent = D.mitglieder.length + ' ' + t('Mitglieder insgesamt') + ' · v12';
+  $('#hs').textContent = D.mitglieder.length + ' ' + t('Mitglieder insgesamt') + ' · v13';
 }
 function sprache(l) { LANG = l; try { localStorage.setItem('cd_lang', l); } catch (e) { } document.documentElement.lang = l; go(S.tab); }
 function go(tab) { stopCam(); S.tab = tab; chrome(); ({ m: vM, b: vB, q: vQ, y: vY })[tab](); scrollTo(0, 0); }
@@ -181,7 +213,7 @@ function vM() {
 function list() {
   const q = S.q.toLowerCase(); let rows = D.mitglieder.filter(m => m.eintritt <= S.jahr && imJahr(m, S.jahr) && (!q || (nm(m) + ' ' + m.apodo + ' ' + m.nummer).toLowerCase().includes(q)));
   const n = rows.length; sortM(rows);
-  $('#ls').innerHTML = `<div class="mu">${n} ${t('aktiv')}</div>` + (rows.length ? rows.map(m => `<div class="card" onclick="edit('${m.uid}')"><b>${esc(voll(m))}</b>${m.apodo ? ` <span class="tag">${esc(m.apodo)}</span>` : ''}<div class="mu">${esc(m.nummer || '–')}${(getB(m.uid, S.jahr) || {}).quittung_nr ? ' · ' + t('lfd. Nr.') + ' ' + getB(m.uid, S.jahr).quittung_nr : ''}</div>${(() => { const b = getB(m.uid, S.jahr), ok = b && (b.bezahlt || b.zahler); return `<span class="tag" style="margin:4px 0 0;background:${ok ? '#dff1e5' : '#fdf0e6'};color:${ok ? '#1d6b3a' : '#a45a14'}">${ok ? t('bezahlt') : t('nicht bezahlt')}</span>`; })()}</div>`).join('') : `<div class="mu">${t('Keine Treffer.')}</div>`);
+  $('#ls').innerHTML = `<div class="mu">${n} ${t('aktiv')}</div>` + (rows.length ? mitNeuBlock(rows, S.jahr, m => `<div class="card" onclick="edit('${m.uid}')"><b>${esc(voll(m))}</b>${m.apodo ? ` <span class="tag">${esc(m.apodo)}</span>` : ''}<div class="mu">${esc(m.nummer || '–')}${(getB(m.uid, S.jahr) || {}).quittung_nr ? ' · ' + t('lfd. Nr.') + ' ' + getB(m.uid, S.jahr).quittung_nr : ''}</div>${(() => { const b = getB(m.uid, S.jahr), ok = b && (b.bezahlt || b.zahler); return `<span class="tag" style="margin:4px 0 0;background:${ok ? '#dff1e5' : '#fdf0e6'};color:${ok ? '#1d6b3a' : '#a45a14'}">${ok ? t('bezahlt') : t('nicht bezahlt')}</span>`; })()}${drZeile(m, S.jahr)}</div>`) : `<div class="mu">${t('Keine Treffer.')}</div>`);
 }
 function fld(id, label, val, type) { return `<label>${t(label)}</label><input id="f_${id}" type="${type || 'text'}" value="${esc(val)}">`; }
 function edit(u) {
@@ -224,7 +256,7 @@ function bl() {
   $('#sm').innerHTML = `<b>${y}:</b> ${paid.length} ${t('von')} ${act.length} ${t('haben bezahlt')}, ${act.length - paid.length} ${t('offen')}. ${t('Eingenommen')}: <b>${eur(paid.reduce((a, m) => a + (+getB(m.uid, y).betrag || 0), 0))}</b>`;
   let rows = act.filter(m => { const b = getB(m.uid, y), p = !!(b && b.bezahlt); return (S.bfilt === 'alle' || (S.bfilt === 'offen' ? !p : p)) && (!q || (nm(m) + ' ' + m.apodo + ' ' + m.nummer).toLowerCase().includes(q)); });
   sortM(rows);
-  $('#ls').innerHTML = rows.map(m => {
+  $('#ls').innerHTML = mitNeuBlock(rows, y, m => {
     const b = getB(m.uid, y) || {}, z = b.zahler ? mByUid(b.zahler) : null, fuer = D.beitraege.filter(x => x.jahr === y && x.zahler === m.uid).map(x => mByUid(x.uid)).filter(Boolean);
     return `<div class="card"><b>${esc(voll(m))}</b>${m.apodo ? ` <span class="tag">${esc(m.apodo)}</span>` : ''}<div class="mu">${esc(m.nummer || '–')}${b.quittung_nr ? ' · ' + t('Quittung') + ' ' + b.quittung_nr : ''}</div>
      <div class="half"><div><label>${t('Beitrag €')}</label><input type="number" step="0.01" inputmode="decimal" value="${b.betrag ?? D.einstellungen.beitrag}" onchange="bSet('${m.uid}','betrag',this.value)"></div>
@@ -232,8 +264,8 @@ function bl() {
      <div class="row"><button class="btn s alt" onclick="bHeute('${m.uid}')">${t('heute')}</button></div>
      <input list="dl" value="${esc(z ? bLabel(z) : '')}" placeholder="${t('bezahlt durch …')}" onchange="bZahler('${m.uid}',this)" style="margin-top:6px">
      <input type="text" value="${esc(b.bemerkung || '')}" placeholder="${t('Bemerkung')}" onchange="bSet('${m.uid}','bemerkung',this.value)" style="margin-top:6px">
-     ${fuer.map(f => `<div class="mu">${t('zahlt auch für')} ${esc(nm(f))}</div>`).join('')}</div>`;
-  }).join('') || `<div class="mu">${t('Keine Treffer.')}</div>`;
+     ${fuer.map(f => `<div class="mu">${t('zahlt auch für')} ${esc(nm(f))}</div>`).join('')}${drZeile(m, y)}${gedruckt(m.uid, y) ? `<div class="row"><button class="btn s alt" onclick="drWeg('${m.uid}')">${t('Druckvermerk zurücknehmen')}</button></div>` : ''}</div>`;
+  }) || `<div class="mu">${t('Keine Treffer.')}</div>`;
 }
 function bSet(u, k, v) {
   const b = ensB(u, S.jahr); b[k] = k === 'betrag' ? (Math.round(parseFloat(String(v).replace(',', '.')) * 100) / 100 || 0) : String(v).trim(); b.geaendert = Date.now(); save();
@@ -279,7 +311,7 @@ async function drvSync(manuell) {
   try {
     const m = await drvGetF('cofradia-daten.json');
     if (m && m.format === 'codinaysas' && m.von === 'notebook' && String(m.stand) !== lsg('cd_stand', '')) { QUIET = true; const z = merge(m); QUIET = false; lss('cd_stand', String(m.stand)); neu = (z.neu + z.geaendert + z.beitraege + z.geloescht) > 0; }
-    const h = JSON.stringify([D.mitglieder, D.beitraege, D.geloescht]);
+    const h = JSON.stringify([D.mitglieder, D.beitraege, D.geloescht].concat((D.druck || []).length ? [D.druck] : []));
     if (h !== lsg('cd_pushed', '')) {
       const d = new Date(), p = n => String(n).padStart(2, '0'), name = `cofradia-handy-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
       const out = { ...D, von: 'handy', stand: Date.now() }; delete out.geladen; delete out.gesichert;
