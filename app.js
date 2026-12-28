@@ -15,9 +15,20 @@ const ES = {
   'Sichern erzeugt eine Datei. Wähle in der Liste „Drive“ aus; das Notebook liest sie beim nächsten Abgleich ein.': 'Al guardar se crea un archivo. Elija «Drive» en la lista; el portátil lo leerá en la próxima sincronización.',
   'Laden öffnet die Dateiauswahl: nimm die Datei „cofradia-daten.json“ aus dem Drive-Ordner „Cofradia-Verwaltung“.': 'Al cargar se abre el selector de archivos: elija «cofradia-daten.json» de la carpeta «Cofradia-Verwaltung» de Drive.',
   'Datei gesichert.': 'Archivo guardado.', 'Es sind keine Mitglieder in dieser Liste.': 'No hay socios en esta lista.', 'Keine Treffer.': 'Sin resultados.', 'Wählen': 'Elegir',
+  'Libro': 'Libro', 'Meldungen': 'Avisos', 'Alle': 'Todos', 'Offen': 'Pendientes', 'Bezahlt ✓': 'Pagados', 'Name oder Nummer suchen': 'Buscar nombre o número',
+  'Als bezahlt abhaken': 'Marcar pagado', 'Als bezahlt am heutigen Tag eintragen?': '¿Marcar como pagado hoy?', 'Zahlung wieder entfernen?': '¿Quitar este pago?',
+  'Diese Zahlung steht schon im Buch. Wenn sie falsch ist, schreibe Steffen eine Meldung.': 'Este pago ya está anotado en el libro. Si está mal, envíe un aviso a Steffen.',
+  'Meldung': 'Aviso', 'Etwas melden': 'Avisar de un cambio', 'Was soll geändert oder ergänzt werden?': '¿Qué hay que cambiar o añadir?', 'Meldung vormerken': 'Anotar el aviso', 'Vorgemerkt. Unter „Meldungen“ an Steffen schicken.': 'Anotado. Envíelo a Steffen en «Avisos».', 'Bitte etwas schreiben.': 'Escriba algo, por favor.',
+  'Neues Mitglied melden': 'Comunicar un socio nuevo', 'Vorname': 'Nombre', 'Nachnamen': 'Apellidos', 'Name fehlt.': 'Falta el nombre.',
+  'An Steffen senden': 'Enviar a Steffen', 'Noch nicht gesendet': 'Sin enviar', 'Schon gesendet': 'Ya enviado', 'Nichts zu senden.': 'No hay nada que enviar.', 'Noch einmal senden': 'Enviar otra vez', 'Löschen': 'Borrar', 'Diese Meldung löschen?': '¿Borrar este aviso?',
+  'Der Text ist kopiert. Jetzt in WhatsApp einfügen und an Steffen schicken.': 'El texto está copiado. Péguelo en WhatsApp y envíelo a Steffen.',
+  'Noch keine Daten im Handy. Lade die Datei, die du von Steffen bekommen hast.': 'Todavía no hay datos en el móvil. Cargue el archivo que le envió Steffen.', 'Datei laden': 'Cargar archivo',
+  'Einfache Ansicht für die Directiva (nur Libro und Meldungen)': 'Vista sencilla para la Directiva (solo Libro y Avisos)', 'Ganze App anzeigen': 'Ver la aplicación completa', 'Wirklich die ganze App anzeigen?': '¿Ver la aplicación completa?',
   'Mitglieder insgesamt': 'socios en total', 'aktiv': 'activos', 'haben bezahlt': 'han pagado', 'offen': 'pendientes', 'Eingenommen': 'Ingresado', 'von': 'de'
 };
 let LANG = 'de'; try { LANG = localStorage.getItem('cd_lang') === 'es' ? 'es' : 'de'; } catch (e) { }
+/* Einfache Ansicht für die Directiva: Link mit ?directiva oder Schalter unter „Abgleich“. */
+let SIMPLE = false; try { if (/[?&]directiva\b/.test(location.search)) { localStorage.setItem('cd_simple', '1'); if (!localStorage.getItem('cd_lang')) localStorage.setItem('cd_lang', 'es'); history.replaceState(null, '', location.pathname); } SIMPLE = localStorage.getItem('cd_simple') === '1'; if (localStorage.getItem('cd_lang') === 'es') LANG = 'es'; } catch (e) { }
 const t = s => LANG === 'es' && ES[s] ? ES[s] : s;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -192,14 +203,16 @@ function qPay(u, y, n) {
 }
 
 /* ---------- Oberfläche ---------- */
-const TABS = [['m', 'Mitglieder'], ['b', 'Beiträge'], ['q', 'Scannen'], ['y', 'Abgleich']];
+const TABS = [['m', 'Mitglieder'], ['l', 'Libro'], ['b', 'Beiträge'], ['q', 'Scannen'], ['y', 'Abgleich']];
 function chrome() {
-  $('#nv').innerHTML = TABS.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" onclick="go('${k}')">${t(n)}</button>`).join('');
+  const tabs = SIMPLE ? [['l', 'Libro'], ['a', 'Meldungen']] : TABS, n0 = offeneAv().length;
+  document.body.className = SIMPLE ? 'einfach' : '';
+  $('#nv').innerHTML = tabs.map(([k, n]) => `<button class="${S.tab === k ? 'on' : ''}" onclick="go('${k}')">${t(n)}${k === 'a' && n0 ? ' (' + n0 + ')' : ''}</button>`).join('');
   $('#lg').innerHTML = `<button class="${LANG === 'de' ? 'on' : ''}" onclick="sprache('de')">DE</button> <button class="${LANG === 'es' ? 'on' : ''}" onclick="sprache('es')">ES</button>`;
-  $('#hs').textContent = D.mitglieder.length + ' ' + t('Mitglieder insgesamt') + ' · v13';
+  $('#hs').textContent = D.mitglieder.length + ' ' + t('Mitglieder insgesamt') + ' · v14';
 }
 function sprache(l) { LANG = l; try { localStorage.setItem('cd_lang', l); } catch (e) { } document.documentElement.lang = l; go(S.tab); }
-function go(tab) { stopCam(); S.tab = tab; chrome(); ({ m: vM, b: vB, q: vQ, y: vY })[tab](); scrollTo(0, 0); }
+function go(tab) { stopCam(); S.tab = tab; chrome(); ({ m: vM, l: vL, a: vA, b: vB, q: vQ, y: vY })[tab](); scrollTo(0, 0); }
 const yrOpts = () => { let h = ''; for (let y = 2022; y <= 2032; y++) h += `<option ${y === S.jahr ? 'selected' : ''}>${y}</option>`; return h; };
 const ordSel = () => `<select onchange="S.ord=this.value;try{localStorage.setItem('cd_ord',S.ord)}catch(e){}go(S.tab)"><option value="n" ${S.ord === 'n' ? 'selected' : ''}>${t('Nachname 1, Nachname 2, Vorname')}</option><option value="v" ${S.ord === 'v' ? 'selected' : ''}>${t('Vorname, Nachname 1, Nachname 2')}</option></select>`;
 const keepQ = () => `<input type="search" id="q" placeholder="${t('Suchen')}" value="${esc(S.q)}" oninput="S.q=this.value;list()">`;
@@ -283,9 +296,98 @@ function vY() {
   $('#m').innerHTML = `<div class="sum">${t('Stand im Handy:')} ${D.mitglieder.length} ${t('Mitglieder')} · ${t('Zuletzt gesichert:')} ${f(D.gesichert)}${D.geladen ? '' : ' · ' + t('noch nie abgeglichen')}</div>
    ${drvBlock()}
    <div class="row"><button class="btn alt" onclick="sichern()">${t('Sichern (nach Google Drive)')}</button></div><p class="mu">${t('Sichern erzeugt eine Datei. Wähle in der Liste „Drive“ aus; das Notebook liest sie beim nächsten Abgleich ein.')}</p>
-   <div class="row"><label class="btn alt" style="display:inline-block;margin:0">${t('Laden (vom Google Drive)')}<input type="file" style="display:none" onchange="laden(this)"></label></div><p class="mu">${t('Laden öffnet die Dateiauswahl: nimm die Datei „cofradia-daten.json“ aus dem Drive-Ordner „Cofradia-Verwaltung“.')}</p>`;
+   <div class="row"><label class="btn alt" style="display:inline-block;margin:0">${t('Laden (vom Google Drive)')}<input type="file" style="display:none" onchange="laden(this)"></label></div><p class="mu">${t('Laden öffnet die Dateiauswahl: nimm die Datei „cofradia-daten.json“ aus dem Drive-Ordner „Cofradia-Verwaltung“.')}</p>
+   <label class="chk"><input type="checkbox" onchange="einfach(this.checked)"> ${t('Einfache Ansicht für die Directiva (nur Libro und Meldungen)')}</label>`;
 }
-go('m');
+/* ---------- Libro der Directiva: ansehen, abhaken, Änderungen an Steffen melden ---------- */
+const AV = () => { try { return JSON.parse(localStorage.getItem('cd_avisos')) || []; } catch (e) { return []; } };
+const avSave = a => { try { localStorage.setItem('cd_avisos', JSON.stringify(a.slice(-500))); } catch (e) { msg('Speichern im Handy nicht möglich.', 1); } };
+const offeneAv = () => AV().filter(x => !x.gesendet);
+function avNeu(txt, extra) { const a = AV(); a.push(Object.assign({ id: uid(), datum: heute(), txt, gesendet: 0 }, extra || {})); avSave(a); chrome(); }
+function einfach(an) { SIMPLE = !!an; try { localStorage.setItem('cd_simple', an ? '1' : '0'); } catch (e) { } go(an ? 'l' : 'm'); }
+function ganzeApp() { if (confirm(t('Wirklich die ganze App anzeigen?'))) einfach(false); }
+function vL() {
+  if (!D.mitglieder.length) { $('#m').innerHTML = `<div class="sum">${t('Noch keine Daten im Handy. Lade die Datei, die du von Steffen bekommen hast.')}</div><div class="row"><label class="btn gross" style="margin:0;color:#fff">${t('Datei laden')}<input type="file" style="display:none" onchange="laden(this)"></label></div>`; return; }
+  $('#m').innerHTML = `<div class="half"><select class="gross" onchange="S.jahr=+this.value;lb()">${yrOpts()}</select></div>
+   <div id="lsum" class="sum lsum"></div>
+   <div class="row"><input type="search" class="gross" placeholder="${t('Name oder Nummer suchen')}" value="${esc(S.q)}" oninput="S.q=this.value;lb()"></div>
+   <div class="half" id="lf"></div><div id="ls"></div>
+   <div class="row"><button class="btn alt gross voll" onclick="avForm('')">✎ ${t('Etwas melden')}</button></div>
+   <div class="row"><button class="btn alt gross voll" onclick="avMitglied()">＋ ${t('Neues Mitglied melden')}</button></div>`;
+  lb();
+}
+function lb() {
+  const y = S.jahr, q = S.q.toLowerCase(), act = D.mitglieder.filter(m => m.eintritt <= y && imJahr(m, y)), bez = m => !!(getB(m.uid, y) || {}).bezahlt;
+  const paid = act.filter(bez);
+  $('#lsum').innerHTML = `<b>${paid.length} ${t('von')} ${act.length}</b> ${t('haben bezahlt')}<br>${t('Eingenommen')}: <b>${eur(paid.reduce((a, m) => a + (+getB(m.uid, y).betrag || 0), 0))}</b>`;
+  $('#lf').innerHTML = [['alle', 'Alle'], ['offen', 'Offen'], ['bez', 'Bezahlt ✓']].map(([k, n]) => `<button class="btn ${S.bfilt === k ? '' : 'alt'}" onclick="S.bfilt='${k}';lb()">${t(n)}</button>`).join('');
+  const rows = sortM(act.filter(m => (S.bfilt === 'alle' || (S.bfilt === 'bez') === bez(m)) && (!q || (nm(m) + ' ' + m.apodo + ' ' + m.nummer + ' ' + ((getB(m.uid, y) || {}).quittung_nr || '')).toLowerCase().includes(q))));
+  $('#ls').innerHTML = rows.map(m => {
+    const b = getB(m.uid, y) || {}, z = b.zahler ? mByUid(b.zahler) : null, nr = b.quittung_nr;
+    return `<div class="card lz${b.bezahlt ? ' ok' : ''}"><div class="lname">${esc(voll(m))}</div>${m.apodo ? `<div class="lapo">„${esc(m.apodo)}“</div>` : ''}
+     <div class="mu">${esc(m.nummer || '–')}${nr ? ' · ' + t('Quittung') + ' ' + nr : ''} · <b>${eur(b.betrag ?? D.einstellungen.beitrag)}</b>${z ? ' · ' + t('bezahlt durch') + ' ' + esc(nm(z)) : ''}</div>
+     <button class="haken${b.bezahlt ? ' an' : ''}" onclick="lPay('${m.uid}')">${b.bezahlt ? '✓ ' + t('bezahlt') + ' · ' + dmy(b.bezahlt) : '☐ ' + t('Als bezahlt abhaken')}</button>
+     <button class="lmeld" onclick="avForm('${m.uid}')">✎ ${t('Meldung')}</button></div>`;
+  }).join('') || `<div class="mu">${t('Keine Treffer.')}</div>`;
+}
+const wer = m => nm(m) + (m.apodo ? ' „' + m.apodo + '“' : '') + (m.nummer ? ' (' + m.nummer + ')' : '');
+function lPay(u) {
+  const y = S.jahr, m = mByUid(u); if (!m) return; const alt = getB(u, y), ref = u + '|' + y;
+  if (alt && alt.bezahlt) {
+    const a = AV(), i = a.findIndex(x => x.zahlung === ref && !x.anulado);
+    if (i < 0) { alert(t('Diese Zahlung steht schon im Buch. Wenn sie falsch ist, schreibe Steffen eine Meldung.')); return; }
+    if (!confirm(wer(m) + '\n\n' + t('Zahlung wieder entfernen?'))) return;
+    const war = a[i]; alt.bezahlt = ''; alt.geaendert = Date.now(); save();
+    if (war.gesendet) { war.anulado = 1; avSave(a); avNeu(`ANULADO el pago ${y}: ${wer(m)}`); } else { a.splice(i, 1); avSave(a); }
+  } else {
+    if (!confirm(wer(m) + '\n' + eur(alt ? alt.betrag : D.einstellungen.beitrag) + ' · ' + y + '\n\n' + t('Als bezahlt am heutigen Tag eintragen?'))) return;
+    const b = ensB(u, y); b.bezahlt = heute(); b.geaendert = Date.now(); save();
+    avNeu(`Pagado ${y}: ${wer(m)}, ${Number(b.betrag).toFixed(2).replace('.', ',')} €, ${dmy(b.bezahlt)}`, { zahlung: ref });
+  }
+  chrome(); const sc = scrollY; lb(); scrollTo(0, sc);
+}
+function sheet(html) { $('#ov').innerHTML = `<div class="sheet">${html}</div>`; $('#ov').style.display = 'block'; document.body.style.overflow = 'hidden'; }
+function avForm(u) {
+  const m = u ? mByUid(u) : null;
+  sheet(`<h2 style="margin-top:0">${t('Meldung')}</h2>${m ? `<p class="lname">${esc(wer(m))}</p>` : ''}
+   <label>${t('Was soll geändert oder ergänzt werden?')}</label><textarea id="av_txt" class="gross" rows="5"></textarea>
+   <div class="row"><button class="btn gross voll" onclick="avAdd('${u}')">${t('Meldung vormerken')}</button></div>
+   <div class="row"><button class="btn alt gross voll" onclick="eClose()">${t('Abbrechen')}</button></div>`);
+}
+function avAdd(u) {
+  const txt = $('#av_txt').value.trim(), m = u ? mByUid(u) : null; if (!txt) return msg(t('Bitte etwas schreiben.'), 1);
+  avNeu('Aviso' + (m ? ' sobre ' + wer(m) : '') + ': ' + txt); eClose(); msg(t('Vorgemerkt. Unter „Meldungen“ an Steffen schicken.'));
+}
+function avMitglied() {
+  const f = (id, l, typ) => `<label>${t(l)}</label><input id="n_${id}" class="gross" type="${typ || 'text'}">`;
+  sheet(`<h2 style="margin-top:0">${t('Neues Mitglied melden')}</h2>${f('v', 'Vorname')}${f('n', 'Nachnamen')}${f('a', 'Apodo (Beiname)')}${f('m', 'Mobiltelefon', 'tel')}${f('z', 'Notiz')}
+   <div class="row"><button class="btn gross voll" onclick="avMAdd()">${t('Meldung vormerken')}</button></div>
+   <div class="row"><button class="btn alt gross voll" onclick="eClose()">${t('Abbrechen')}</button></div>`);
+}
+function avMAdd() {
+  const g = id => $('#n_' + id).value.trim(); if (!g('v') || !g('n')) return msg(t('Name fehlt.'), 1);
+  avNeu(`SOCIO NUEVO: ${g('v')} ${g('n')}` + (g('a') ? `, apodo: ${g('a')}` : '') + (g('m') ? `, móvil: ${g('m')}` : '') + (g('z') ? `, nota: ${g('z')}` : ''));
+  eClose(); msg(t('Vorgemerkt. Unter „Meldungen“ an Steffen schicken.'));
+}
+function vA() {
+  const a = AV().slice().reverse(), neu = a.filter(x => !x.gesendet), alt = a.filter(x => x.gesendet).slice(0, 50);
+  const k = x => `<div class="card"><div class="atxt">${esc(x.txt)}</div><div class="mu">${dmy(x.datum)}</div>${x.gesendet ? `<button class="lmeld" onclick="avSend('${x.id}')">${t('Noch einmal senden')}</button>` : x.zahlung ? '' : `<button class="lmeld" onclick="avDel('${x.id}')">${t('Löschen')}</button>`}</div>`;
+  $('#m').innerHTML = (neu.length ? `<div class="row"><button class="btn gross voll send" onclick="avSend('')">➤ ${t('An Steffen senden')} (${neu.length})</button></div><h3>${t('Noch nicht gesendet')}</h3>${neu.map(k).join('')}` : `<div class="sum">${t('Nichts zu senden.')}</div>`)
+    + (alt.length ? `<h3>${t('Schon gesendet')}</h3>${alt.map(k).join('')}` : '')
+    + (SIMPLE ? `<p style="text-align:center;margin-top:30px"><button class="lmeld" onclick="ganzeApp()">${t('Ganze App anzeigen')}</button></p>` : '');
+}
+function avDel(id) { if (!confirm(t('Diese Meldung löschen?'))) return; avSave(AV().filter(x => x.id !== id)); chrome(); vA(); }
+async function avSend(id) {
+  const ids = (id ? AV().filter(x => x.id === id) : offeneAv()).map(x => x.id); if (!ids.length) return;
+  const text = 'Cofradía – avisos para Steffen\n\n' + AV().filter(x => ids.includes(x.id)).map(x => '• ' + x.txt).join('\n');
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); alert(t('Der Text ist kopiert. Jetzt in WhatsApp einfügen und an Steffen schicken.')); }
+  } catch (e) { if (e && e.name !== 'AbortError') msg(String(e.message || e), 1); return; }
+  const a = AV(); a.forEach(x => { if (ids.includes(x.id)) x.gesendet = 1; }); avSave(a); chrome(); vA();
+}
+
+go(SIMPLE ? 'l' : 'm');
 
 /* ---------- Automatischer Abgleich über die Drive-Brücke (ohne Klick) ---------- */
 const DRV = { app: 'cofradia', url: (() => { try { return localStorage.getItem('cd_url') || 'https://script.google.com/macros/s/AKfycbwXl6wvYj9gMHTHwL0wfTCqcwdtAe8Tp5fnYUGtbuVEzkg8leIUlgnIh4cj-wyznfE/exec'; } catch (e) { return 'https://script.google.com/macros/s/AKfycbwXl6wvYj9gMHTHwL0wfTCqcwdtAe8Tp5fnYUGtbuVEzkg8leIUlgnIh4cj-wyznfE/exec'; } })(), busy: false, t: null, st: '' };
